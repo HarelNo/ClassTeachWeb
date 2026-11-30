@@ -213,7 +213,7 @@ async function initializeDatabase() {
       transcript TEXT NOT NULL,
       summary TEXT,
       status TEXT NOT NULL CHECK (status IN ('pending', 'ready', 'failed')),
-      provider TEXT NOT NULL DEFAULT 'openai',
+      provider TEXT NOT NULL DEFAULT 'gemini',
       model TEXT,
       approved_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -240,10 +240,12 @@ async function initializeDatabase() {
       feedback TEXT,
       similarity JSONB NOT NULL DEFAULT '[]'::jsonb,
       status TEXT NOT NULL CHECK (status IN ('pending', 'ready', 'failed')),
-      provider TEXT NOT NULL DEFAULT 'openai',
+      provider TEXT NOT NULL DEFAULT 'gemini',
       model TEXT,
       generated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE class_summaries ALTER COLUMN provider SET DEFAULT 'gemini';
+    ALTER TABLE submission_reviews ALTER COLUMN provider SET DEFAULT 'gemini';
   `);
 }
 

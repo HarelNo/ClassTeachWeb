@@ -175,7 +175,7 @@
     form.addEventListener('submit', () => {
       const status = form.querySelector('[data-ai-status]');
       const button = form.querySelector('button[type="submit"], button:not([type])');
-      if (status) status.textContent = 'Processing with OpenAI. Keep this page open.';
+      if (status) status.textContent = 'Processing with Google Gemini. Keep this page open.';
       if (button) button.disabled = true;
     });
   });

@@ -11,7 +11,7 @@ const QRCode = require('qrcode');
 const { initializeDatabase, pool } = require('./database');
 const { validateAccountPassword } = require('./accounts');
 const { Manager, Teacher, Student, Subject, evaluateLocation } = require('./models');
-const { generateText } = require('./services/openai');
+const { generateText, getModel } = require('./services/gemini');
 const { similarityDetails } = require('./similarity');
 const { attendanceStatus } = require('./attendance');
 const { validateChatMessage } = require('./live-chat');
@@ -105,6 +105,7 @@ function renderPage(title, content, csrfToken = '', liveSessionId = '', checkins
       .chat-messages { background: #f5f7fb; border: 1px solid #dce2ed; border-radius: .5rem; max-height: 24rem; overflow-y: auto; padding: .5rem; }
       .chat-message { background: white; border: 1px solid #dce2ed; border-radius: .5rem; margin: .5rem 0; padding: .25rem .75rem; }
       .chat-message p { overflow-wrap: anywhere; white-space: pre-wrap; }
+      .ai-text { overflow-wrap: anywhere; white-space: pre-wrap; margin: .25rem 0 1rem; }
       .chat-message time { color: #505b70; font-size: .85rem; margin-left: .5rem; }
       .muted { color: #505b70; }
       .status { font-weight: 700; }
@@ -427,14 +428,14 @@ async function subjectPage(req, res, subject) {
       <p class="muted">Due: ${assignment.due_at ? escapeHtml(new Date(assignment.due_at).toLocaleString()) : 'No deadline'}</p>
       ${submissions.rows.length ? submissions.rows.map((submission) => `<details id="submission-${submission.id}"><summary>${escapeHtml(submission.full_name)} — ${escapeHtml(new Date(submission.submitted_at).toLocaleString())}</summary>
         <p>${escapeHtml(submission.content)}</p>
-        ${submission.feedback ? `<p><strong>AI feedback (suggestion, not a grade):</strong> ${escapeHtml(submission.feedback)}</p>` : `<p>AI review: ${escapeHtml(submission.review_status || 'not requested')}</p>`}
+        ${submission.feedback ? `<p><strong>AI feedback (suggestion, not a grade):</strong></p><div class="ai-text">${escapeHtml(submission.feedback)}</div>` : `<p>AI review: ${escapeHtml(submission.review_status || 'not requested')}</p>`}
         ${Array.isArray(submission.similarity) && submission.similarity.length
     ? `<p>Text similarity review indicators (not a plagiarism finding):</p><ul>${submission.similarity.map((entry) =>
     `<li>${escapeHtml(entry.studentName)} — ${escapeHtml(entry.percent)}% overlap
        <blockquote>Your work: ${escapeHtml(entry.excerpt)}<br>Other work: ${escapeHtml(entry.comparisonExcerpt)}</blockquote></li>`).join('')}</ul>` : ''}
         <form method="post" action="/teacher/submissions/${submission.id}/review" data-ai-processing>${formCsrf(token)}
           <label><input type="checkbox" name="confirmExternalProcessing" required>
-            Send this submission and assignment instructions to OpenAI for review.</label>
+            Send this submission and assignment instructions to Google Gemini for review.</label>
           <p data-ai-status role="status"></p><button>Generate AI review</button>
         </form></details>`).join('') : '<p>No submissions yet.</p>'}
     </article>`;
@@ -487,16 +488,16 @@ async function subjectPage(req, res, subject) {
       ${attendanceContent}
     </section>
     <section><h2>Class summary</h2>
-      <p class="notice">The transcript is stored in this app. Generating a summary sends it to OpenAI. Review the generated draft before publishing.</p>
+      <p class="notice">The transcript is stored in this app. Generating a summary sends it to Google Gemini. Review the generated draft before publishing.</p>
       ${sessionsResult.rows.length ? `<form method="post" action="/teacher/subjects/${subject.id}/summaries" data-ai-processing>${formCsrf(token)}
         <label for="summary-session">Class session</label><select id="summary-session" name="sessionId" required>${sessionOptions}</select>
         <label for="transcript">Class transcript (text only)</label><textarea id="transcript" name="transcript" maxlength="100000" required></textarea>
-        <label><input type="checkbox" name="confirmExternalProcessing" required> Send this transcript to OpenAI for summarization.</label>
+        <label><input type="checkbox" name="confirmExternalProcessing" required> Send this transcript to Google Gemini for summarization.</label>
         <p data-ai-status role="status"></p><button>Generate summary draft</button></form>` : '<p>Start a class session before adding a transcript.</p>'}
       ${summaries || '<p>No summaries yet.</p>'}
     </section>
     <section><h2>Assignments and homework review</h2>
-      <p class="notice">Homework text is stored in this app. Generating feedback sends the submission and assignment instructions to OpenAI. Similarity results are review signals, not plagiarism findings.</p>
+      <p class="notice">Homework text is stored in this app. Generating feedback sends the submission and assignment instructions to Google Gemini. Similarity results are review signals, not plagiarism findings.</p>
       <form method="post" action="/teacher/subjects/${subject.id}/assignments" data-local-datetime>${formCsrf(token)}
         <label for="assignment-title">Title</label><input id="assignment-title" name="title" maxlength="150" required>
         <label for="assignment-instructions">Instructions</label><textarea id="assignment-instructions" name="instructions" maxlength="5000" required></textarea>
@@ -1349,7 +1350,7 @@ app.post('/teacher/subjects/:subjectId/summaries', requireTeacher, requireCsrf, 
   if (!subject) return res.status(404).send('Subject not found.');
   const transcript = typeof req.body.transcript === 'string' ? req.body.transcript.trim() : '';
   if (!transcript || transcript.length > 100000 || req.body.confirmExternalProcessing !== 'on') {
-    return res.status(400).send('Provide a transcript (up to 100,000 characters) and confirm sending it to OpenAI.');
+    return res.status(400).send('Provide a transcript (up to 100,000 characters) and confirm sending it to Google Gemini.');
   }
   if (!validId(req.body.sessionId)) return res.status(404).send('Class session not found.');
   const sessionResult = await pool.query(
@@ -1360,7 +1361,7 @@ app.post('/teacher/subjects/:subjectId/summaries', requireTeacher, requireCsrf, 
   const saved = await pool.query(
     `INSERT INTO class_summaries (session_id, transcript, status, model)
      VALUES ($1, $2, 'pending', $3) RETURNING id`,
-    [sessionResult.rows[0].id, transcript, process.env.OPENAI_MODEL || 'gpt-4o-mini'],
+    [sessionResult.rows[0].id, transcript, getModel()],
   );
   try {
     const summary = await generateText(
@@ -1375,7 +1376,7 @@ app.post('/teacher/subjects/:subjectId/summaries', requireTeacher, requireCsrf, 
     await pool.query("UPDATE class_summaries SET status = 'failed' WHERE id = $1", [saved.rows[0].id]);
     return res.status(error.status || 502).send(renderPage('Summary generation failed',
       `<h1>Summary generation failed</h1><p role="alert">${escapeHtml(error.message)}</p>
-       <p>The transcript remains saved in the database. Correct OpenAI configuration and retry with a new request.</p>
+       <p>The transcript remains saved in the database. Correct the Gemini configuration and retry with a new request.</p>
        <p><a href="/teacher/subjects/${subject.id}">Return to subject</a></p>`, csrfTokenFor(req)));
   }
   res.redirect(303, `/teacher/subjects/${subject.id}`);
@@ -1399,7 +1400,7 @@ app.post('/teacher/summaries/:summaryId/approve', requireTeacher, requireCsrf, a
 app.post('/teacher/submissions/:submissionId/review', requireTeacher, requireCsrf, async (req, res) => {
   if (!validId(req.params.submissionId)) return res.status(404).send('Submission not found.');
   if (req.body.confirmExternalProcessing !== 'on') {
-    return res.status(400).send('Confirm sending the student submission to OpenAI.');
+    return res.status(400).send('Confirm sending the student submission to Google Gemini.');
   }
   const result = await pool.query(
     `SELECT s.id, s.assignment_id, s.student_id, s.content, a.instructions, a.subject_id
@@ -1413,7 +1414,7 @@ app.post('/teacher/submissions/:submissionId/review', requireTeacher, requireCsr
   await pool.query(
     `INSERT INTO submission_reviews (submission_id, status, model) VALUES ($1, 'pending', $2)
      ON CONFLICT (submission_id) DO UPDATE SET status = 'pending', model = EXCLUDED.model, generated_at = NOW()`,
-    [submission.id, process.env.OPENAI_MODEL || 'gpt-4o-mini'],
+    [submission.id, getModel()],
   );
   const otherSubmissions = await pool.query(
     `SELECT s.content, st.full_name FROM submissions s
@@ -1684,7 +1685,7 @@ app.get('/student', async (req, res) => {
         <label for="homework-${assignment.id}">Your homework (plain text)</label><textarea id="homework-${assignment.id}" name="content" maxlength="50000" required>${escapeHtml(assignment.own_content || '')}</textarea>
         <button>Save/replace submission</button><p id="submission-status-${assignment.id}" data-submit-status role="status"></p>
       </form>` : '<p>The submission deadline has passed.</p>'}
-      ${assignment.feedback ? `<p><strong>AI feedback (suggestion, not a grade):</strong> ${escapeHtml(assignment.feedback)}</p>`
+      ${assignment.feedback ? `<p><strong>AI feedback (suggestion, not a grade):</strong></p><div class="ai-text">${escapeHtml(assignment.feedback)}</div>`
     : assignment.review_status ? `<p>AI review status: ${escapeHtml(assignment.review_status)}</p>` : ''}
     </article>`;
   }).join('');
@@ -1703,7 +1704,7 @@ app.get('/student', async (req, res) => {
       <p class="muted">Checks run now and every 10 minutes while this page is open and active. Allow precise location; accuracy must be ${maximumAccuracyMeters} m or better. The browser waits up to 30 seconds for a better reading. If accuracy stays near 2,000 m, enable precise location in your device/browser settings or try a phone with GPS.</p>
     </section>
     <section><h2>Class summaries</h2>${summaries.rows.length
-    ? summaries.rows.map((row) => `<article><p><strong>Teacher-approved AI-generated summary</strong></p>${escapeHtml(row.summary)}</article>`).join('')
+    ? summaries.rows.map((row) => `<article><p><strong>Teacher-approved AI-generated summary</strong></p><div class="ai-text">${escapeHtml(row.summary)}</div></article>`).join('')
     : '<p>No teacher-approved summaries are available.</p>'}</section>
     <section><h2>Homework</h2>${assignmentMarkup || '<p>No assignments are available.</p>'}</section>`,
   token, String(context.session_id), !context.ended_at, String(req.session.studentId)));

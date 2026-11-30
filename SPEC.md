@@ -36,8 +36,8 @@ as the priority for the approximately 10-minute demo:
 - Live participation (polls, questions/suggestions, and chat) is on a separate page and is only writable while the class session is active.
 - Students and teachers can send live chat messages; each message is saved to PostgreSQL and appears to other participants shortly after.
 - Students can submit questions/suggestions and poll votes; drafts can queue locally while offline.
-- Teachers can submit text transcripts for an OpenAI summary draft and approve/edit the draft before publication.
-- Teachers can create text-based assignments, request OpenAI feedback, and inspect local text-similarity indicators.
+- Teachers can submit text transcripts for a Google Gemini summary draft and approve/edit the draft before publication.
+- Teachers can create text-based assignments, request Google Gemini feedback, and inspect local text-similarity indicators.
 
 ### 2.2 Later increments
 
@@ -129,7 +129,7 @@ Managers, teachers, and students use separate authentication records and protect
 #### Class summaries
 
 - **FR-23:** A teacher shall be able to paste a class transcript as input to an AI summary workflow.
-- **FR-24:** The system shall save the transcript, show generation status, and report a useful error if OpenAI is unavailable or summarization fails.
+- **FR-24:** The system shall save the transcript, show generation status, and report a useful error if Gemini is unavailable or summarization fails.
 - **FR-25:** The system shall identify generated summaries as AI-generated and allow a teacher to review/edit them before students can see them.
 - **FR-26:** The implementation shall not require direct integration with Zoom, Meet, or Classroom. It supports transcript text only; video and document uploads are out of scope.
 
@@ -173,10 +173,10 @@ Managers, teachers, and students use separate authentication records and protect
 | PostgreSQL | Managers, teachers, students, subjects, teacher assignments, student memberships, class sessions, attendance events, live chat, polls, discussion, assignments, submissions, and persistent web sessions. |
 | QR/session service | Creates scoped random session tokens, renders QR images, and expires/revokes links. |
 | Attendance/location service | Validates check-in ownership, timestamps events, evaluates configurable geofence rules, and exports CSV. |
-| OpenAI adapter | Generates transcript summaries and homework feedback after teacher confirmation; model is configurable, while text similarity is calculated locally. |
+| Gemini adapter | Generates transcript summaries and homework feedback after teacher confirmation; model is configurable, while text similarity is calculated locally. |
 | Render deployment | Hosts the web process and managed PostgreSQL; provides TLS, environment variables, health checks, and service logs. |
 
-AI calls use a server-side adapter so the provider can be substituted and failures can be reported without losing source text. Requests are disabled unless an OpenAI API key is configured and the teacher confirms external processing. The deployment owner must review OpenAI's privacy, retention, and data-processing terms before sending real student content.
+AI calls use a server-side adapter so the provider can be substituted and failures can be reported without losing source text. Requests are disabled unless a Gemini API key is configured and the teacher confirms external processing. The deployment owner must review Google's Gemini API privacy, retention, and data-processing terms (free-tier content may be used to improve Google products) before sending real student content.
 
 ## 8. Conceptual data model
 
@@ -359,5 +359,5 @@ The attendance demo is acceptable when a teacher can start a subject session, a 
 1. What stronger student identity verification should replace demo roster selection before real classes.
 2. Classroom coordinates, radius, acceptable accuracy, and missed-check policy.
 3. Attendance, question, submission, transcript, and AI-output retention/deletion periods.
-4. OpenAI API key/model configuration, usage budget, and data-processing terms for the deployed service.
+4. Gemini API key/model configuration, usage budget, and data-processing terms for the deployed service.
 5. Expected class size and deployment plan beyond the temporary Render free database.

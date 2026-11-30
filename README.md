@@ -124,16 +124,19 @@ mobile browsers may throttle background pages.
 
 ## AI features and student data
 
-Set `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`) in the local environment or
-Render service settings to enable AI. AI generation is initiated by a teacher
+Set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-flash-lite-latest`,
+and `GEMINI_FALLBACK_MODEL`, used automatically when the main model is busy)
+in the local environment or Render service settings to enable AI. A free key is
+available from Google AI Studio (https://aistudio.google.com/); free-tier
+requests may be used by Google to improve its products, so use demo data only. AI generation is initiated by a teacher
 and requires explicit confirmation in the UI. Class transcripts and student
 homework text are stored in PostgreSQL; confirmed AI requests send that text to
-OpenAI. Summaries remain teacher-only drafts until approved. Homework feedback
+Google Gemini. Summaries remain teacher-only drafts until approved. Homework feedback
 is a suggestion, not a grade, and similarity percentages are review indicators,
 not plagiarism findings.
 
 Only transcript text and plain-text homework are supported; video and document
-file uploads are not implemented. If OpenAI is not configured, source text is
+file uploads are not implemented. If Gemini is not configured, source text is
 still stored, the app reports the AI feature as unavailable, and no content is
 sent to a provider.
 
@@ -141,7 +144,7 @@ sent to a provider.
 
 Connect the repository to Render and deploy the included `render.yaml` Blueprint.
 It configures the Node.js web service and Render PostgreSQL. Render supplies
-`DATABASE_URL` and `SESSION_SECRET`; set `OPENAI_API_KEY` in the Render dashboard
+`DATABASE_URL` and `SESSION_SECRET`; set `GEMINI_API_KEY` in the Render dashboard
 only if you want to enable AI features. The app must use HTTPS in deployment for
 secure session cookies and browser geolocation.
 To enable the classroom map picker, also set `GOOGLE_MAPS_API_KEY` to a key
